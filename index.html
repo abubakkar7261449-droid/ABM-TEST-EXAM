@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>এআই স্মার্ট কুইজ মেকার</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f7f6; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1, h2 { color: #333; }
+        textarea, input[type="text"], input[type="number"], input[type="file"] { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { background-color: #28a745; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; margin-top: 10px; }
+        button:hover { background-color: #218838; }
+        .question-card { border-bottom: 2px solid #eee; padding: 15px 0; }
+        .options-list { list-style: none; padding: 0; }
+        .options-list li { margin: 8px 0; }
+        .solution { margin-top: 10px; padding: 10px; background-color: #d4edda; border-color: #c3e6cb; color: #155724; border-radius: 4px; display: none; }
+        #loading { display: none; color: #007bff; font-weight: bold; margin: 10px 0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>এআই স্মার্ট কুইজ মেকার</h1>
+    
+    <!-- এআই সেটিংস -->
+    <div>
+        <h2>১. এআই কনফিগারেশন</h2>
+        <input type="text" id="apiKey" placeholder="আপনার Gemini API Key এখানে দিন...">
+        <p style="font-size: 12px; color: #666;">এপিআই কি না থাকলে Google AI Studio থেকে বিনামূল্যে সংগ্রহ করতে পারেন।</p>
+    </div>
+
+    <hr style="margin: 20px 0;">
+
+    <!-- এআই প্রশ্ন জেনারেশন -->
+    <div>
+        <h2>২. বইয়ের পাতার ছবি থেকে প্রশ্ন তৈরি</h2>
+        <input type="file" id="imageInput" accept="image/*">
+        <button onclick="generateQuestionsFromImage()">ছবি থেকে প্রশ্ন তৈরি করুন</button>
+        <div id="loading">এআই প্রশ্ন তৈরি করছে, দয়া করে অপেক্ষা করুন...</div>
+    </div>
+
+    <hr style="margin: 20px 0;">
+
+    <!-- ম্যানুয়াল প্রশ্ন যোগ -->
+    <div>
+        <h2>৩. নিজে প্রশ্ন লিখুন (ঐচ্ছিক)</h2>
+        <input type="text" id="questionText" placeholder="প্রশ্ন লিখুন...">
+        <input type="text" id="optA" placeholder="অপশন ক">
+        <input type="text" id="optB" placeholder="অপশন খ">
+        <input type="text" id="optC" placeholder="অপশন গ">
+        <input type="text" id="optD" placeholder="অপশন ঘ">
+        <input type="text" id="correctAnswer" placeholder="সঠিক উত্তর (যেমন: অপশন ক)">
+        <textarea id="explanation" rows="2" placeholder="সংক্ষিপ্ত ব্যাখ্যা (ঐচ্ছিক)"></textarea>
+        <button onclick="addQuestion()">প্রশ্ন যোগ করুন</button>
+    </div>
+
+    <hr style="margin: 30px 0;">
+
+    <!-- কুইজ সেকশন -->
+    <h2>কুইজ পরীক্ষা</h2>
+    <div id="quizContainer"></div>
+    <button id="submitBtn" onclick="submitQuiz()" style="display: none;">সাবমিট করুন</button>
+    <h3 id="scoreBoard"></h3>
+</div>
+
+<script>
+    let questions = [];
+
+    function addQuestion() {
+        const qText = document.getElementById('questionText').value;
+        const optA = document.getElementById('optA').value;
+        const optB = document.getElementById('optB').value;
+        const optC = document.getElementById('optC').value;
+        const optD = document.getElementById('optD').value;
+        const correct = document.getElementById('correctAnswer').value;
+        const explanation = document.getElementById('explanation').value;
+
+        if(!qText || !optA || !optB || !optC || !optD || !correct) {
+            alert('অনুগ্রহ করে প্রশ্ন এবং সকল অপশন পূরণ করুন');
+            return;
+        }
+
+        questions.push({
+            qText, options: [optA, optB, optC, optD], correct, explanation
+        });
+
+        document.getElementById('questionText').value = '';
+        document.getElementById('optA').value = '';
+        document.getElementById('optB').value = '';
+        document.getElementById('optC').value = '';
+        document.getElementById('optD').value = '';
+        document.getElementById('correctAnswer').value = '';
+        document.getElementById('explanation').value = '';
+
+        renderQuiz();
+    }
+
+    async function generateQuestionsFromImage() {
+        const apiKey = document.getElementById('apiKey').value;
+        const fileInput = document.getElementById('imageInput');
+        
+        if(!apiKey) {
+            alert('AQ.Ab8RN6L8Psqx9UNoCT14s1YRm4Rogkp4zzgliIYr32UjgQXkDA');
+            return;
+        }
+        if(fileInput.files.length === 0) {
+            alert('অনুগ্রহ করে বইয়ের পাতার একটি ছবি আপলোড করুন।');
+            return;
+        }
+
+        document.getElementById('loading').style.display = 'block';
+
+        const file = fileInput.files[0];
+        const base64Image = await toBase64(file);
+
+        try {
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [
+                            { text: "এই ছবি থেকে ৫টি গুরুত্বপূর্ণ বহুনির্বাচনী প্রশ্ন (MCQ) তৈরি করো। প্রতিটি প্রশ্নের ৪টি অপশন (ক, খ, গ, ঘ), সঠিক উত্তর এবং একটি ছোট ব্যাখ্যা দাও। উত্তরগুলো অবশ্যই JSON ফরম্যাটে দাও, যার কাঠামো হবে: [{qText, options: [], correct, explanation}]" },
+                            { inline_data: { mimeType: file.type, data: base64Image.split(',')[1] } }
+                        ]
+                    }],
+                    generationConfig: { responseMimeType: "application/json" }
+                })
+            });
+
+            const data = await response.json();
+            const aiQuestions = JSON.parse(data.candidates[0].content.parts[0].text);
+
+            aiQuestions.forEach(q => {
+                questions.push(q);
+            });
+
+            renderQuiz();
+        } catch (error) {
+            console.error(error);
+            alert('প্রশ্ন তৈরিতে সমস্যা হয়েছে। এপিআই কি সঠিক আছে কিনা যাচাই করুন।');
+        } finally {
+            document.getElementById('loading').style.display = 'none';
+        }
+    }
+
+    function toBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = error => reject(error);
+        });
+    }
+
+    function renderQuiz() {
+        const container = document.getElementById('quizContainer');
+        container.innerHTML = '';
+
+        if(questions.length > 0) {
+            document.getElementById('submitBtn').style.display = 'block';
+        }
+
+        questions.forEach((q, index) => {
+            let optionsHtml = '';
+            q.options.forEach(opt => {
+                optionsHtml += `<li><input type="radio" name="q${index}" value="${opt}"> ${opt}</li>`;
+            });
+
+            container.innerHTML += `
+                <div class="question-card">
+                    <p><strong>প্রশ্ন ${index + 1}:</strong> ${q.qText}</p>
+                    <ul class="options-list">${optionsHtml}</ul>
+                    <div id="sol${index}" class="solution">
+                        <strong>সঠিক উত্তর:</strong> ${q.correct}<br>
+                        <strong>ব্যাখ্যা:</strong> ${q.explanation}
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    function submitQuiz() {
+        let score = 0;
+        questions.forEach((q, index) => {
+            const selected = document.querySelector(`input[name="q${index}"]:checked`);
+            const solDiv = document.getElementById(`sol${index}`);
+            solDiv.style.display = 'block';
+
+            if(selected && selected.value.trim() === q.correct.trim()) {
+                score++;
+            }
+        });
+
+        document.getElementById('scoreBoard').innerText = `আপনার মোট স্কোর: ${score} / ${questions.length}`;
+    }
+</script>
+
+</body>
+</html>
